@@ -1,0 +1,102 @@
+{
+  "bfs": {
+    "model": "Qwen3-4B-Base",
+    "input_sha256": "dc8108e45663716ce49cfc45a21e511504e76f4d79dd8707bca007b1662a6176",
+    "worlds": 20000,
+    "records": 185788,
+    "seed": 17,
+    "lr_peak": 8e-05,
+    "min_lr": 8e-06,
+    "lr_schedule": "warmup from 0, then cosine",
+    "context_tokens": 65536,
+    "rope_scaling": {
+      "rope_type": "yarn",
+      "factor": 2.0,
+      "original_max_position_embeddings": 32768
+    },
+    "tp": 2,
+    "pp": 1,
+    "cp": 4,
+    "dp": 4,
+    "loss_normalization_version": "global_token_v2",
+    "token_budget": 600000000,
+    "actual_native_full_tokens": 600001944,
+    "optimizer_steps": 600,
+    "logical_groups_per_update": 4
+  },
+  "dfs": {
+    "model": "Qwen3-4B-Base",
+    "input_sha256": "ee6f51e1962e93a89d016f9d3049b086a918543578312b058110cc3f39ea07d8",
+    "worlds": 20000,
+    "records": 411684,
+    "seed": 17,
+    "lr_peak": 8e-05,
+    "min_lr": 8e-06,
+    "lr_schedule": "warmup from 0, then cosine",
+    "context_tokens": 65536,
+    "rope_scaling": {
+      "rope_type": "yarn",
+      "factor": 2.0,
+      "original_max_position_embeddings": 32768
+    },
+    "tp": 2,
+    "pp": 1,
+    "cp": 4,
+    "dp": 4,
+    "loss_normalization_version": "global_token_v2",
+    "token_budget": 600000000,
+    "actual_native_full_tokens": 600000489,
+    "optimizer_steps": 600,
+    "logical_groups_per_update": 4
+  },
+  "label": {
+    "model": "Qwen3-4B-Base",
+    "input_sha256": "b28f4abe6b268232bd040b667c874a6bebabcea892c428c2ed1a440f136da5f2",
+    "worlds": 20000,
+    "records": 255596,
+    "seed": 17,
+    "lr_peak": 8e-05,
+    "min_lr": 8e-06,
+    "lr_schedule": "warmup from 0, then cosine",
+    "context_tokens": 65536,
+    "rope_scaling": {
+      "rope_type": "yarn",
+      "factor": 2.0,
+      "original_max_position_embeddings": 32768
+    },
+    "tp": 2,
+    "pp": 1,
+    "cp": 4,
+    "dp": 4,
+    "loss_normalization_version": "global_token_v2",
+    "token_budget": 600000000,
+    "actual_native_full_tokens": 600016282,
+    "optimizer_steps": 600,
+    "logical_groups_per_update": 4
+  },
+  "mixed": {
+    "model": "Qwen3-4B-Base",
+    "input_sha256": "7cb037dfec387ca583fd113df38c16aeb71a6e3f0b57a24cf365bc7c585d8e2c",
+    "worlds": 20000,
+    "records": 256036,
+    "seed": 17,
+    "lr_peak": 8e-05,
+    "min_lr": 8e-06,
+    "lr_schedule": "warmup from 0, then cosine",
+    "context_tokens": 65536,
+    "rope_scaling": {
+      "rope_type": "yarn",
+      "factor": 2.0,
+      "original_max_position_embeddings": 32768
+    },
+    "tp": 2,
+    "pp": 1,
+    "cp": 4,
+    "dp": 4,
+    "loss_normalization_version": "global_token_v2",
+    "token_budget": 600000000,
+    "actual_native_full_tokens": 600000886,
+    "optimizer_steps": 600,
+    "logical_groups_per_update": 4
+  }
+}

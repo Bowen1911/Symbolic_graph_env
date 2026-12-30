@@ -2,6 +2,8 @@
 
 English | [简体中文](README_zh.md)
 
+**[Experimental data and reproduction guide](experiments/README.md)** · Training data, step-level metrics, per-response results and replayable predictions. Run `python scripts/reproduce_results.py` to check file hashes and recompute the tables on CPU.
+
 ## Background and Motivation
 
 Post-training of large language models commonly mixes reasoning trajectories collected from multiple teachers, prompting strategies, or search procedures. Because the same problem can be solved through structurally distinct reasoning paths—such as forward construction versus backward subgoal regression, or breadth-first exploration versus depth-first search—combining multiple reasoning modes under identical problem inputs introduces conditional multi-modality in the training target.

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "responses": {
+    "scaling": 72000,
+    "strategy_mixing": 30400,
+    "strategy_coverage": 46000,
+    "local_repair": 9204,
+    "correction_supervision": 32912
+  },
+  "sha256": {
+    "correction_supervision/config.json": "1df33a056eb4d5531edf93e2bf1eb0fa1c716929c5b4974e32659d41fa235335",
+    "correction_supervision/outcomes.jsonl.gz": "c31bdfb290154c8ae41d23f4f60e967b774eb9df4fe99374f60d360fdfe1ce7f",
+    "correction_supervision/selection.json": "97bfdc69235c0feca8ffe72a6eb14be402a91e775f1a46efb205fa940e86bd98",
+    "correction_supervision/training_metrics.csv": "db640de060caf44aa3c4c950c709d2505b78ea9c5e8b32ac8ad2a993451209f2",
+    "datasets/subsets/train_10000.txt": "04207ca529780dea2a542487b740fc26b8b64964a03aa3d3fd77594ba3dc11c4",
+    "datasets/subsets/train_5000.txt": "b8c37a5a1ea8f0eeaafa6bde36639de17f45f06a81fddbd7dbd54b92e10b03f0",
+    "datasets/test.worlds.jsonl.gz": "f9d955e83062b730ad0006824d1e3f8b75b3f8b5d82ac56f105dfa130c03d2ec",
+    "datasets/train.jsonl.gz": "e4acaa4533077d9db546a91125dd71c5f9939bd62519914efdf7731f8532a005",
+    "datasets/train.worlds.jsonl.gz": "9302299482588a1d8342088d3e05eded586e1aec615a2bf089d6a640b0441ef3",
+    "datasets/train_sha256.json": "92a0366fd567f833e5b58d95021f14d40c0e5f1c0818685977be05af3bcfe9a0",
+    "datasets/validation.worlds.jsonl.gz": "b90ef03eb4f093db2f317c94cfef44c9f102b88b45db5ae14f14f89c49a5846a",
+    "local_repair/outcomes.jsonl.gz": "c0d39bb8e3e5a34d8ded3ccaabd9391ea7911acd2fa7d8886afed9e6d4d6e922",
+    "scaling/checkpoints.csv": "17459dbb0a5f47d51eb2d12a606275459b53d39a375620d63922e06444bf6abb",
+    "scaling/config.json": "60aab2bac8e28fbd446af4648ef25e3ef6398e845d246df2fe418fb80beb4cb0",
+    "scaling/outcomes.jsonl.gz": "6a22a85c22229054b9f1f0e65cf2df0c766fa73f10534bfafa3acbec0032809d",
+    "scaling/predictions_epoch6.jsonl.gz": "a288055b0ec927892a99ca76f107ce1b27ce87df384eb1f9ba8ba9ec2d8522cd",
+    "scaling/training_metrics.csv": "a3c9dfb2f9d798f8c8c4a552ba160950efea79a2460b994a0b54c3278eaba583",
+    "strategy_coverage/assignments.json.gz": "46bded6eebdaa1cf7e01e0b23005d94f2939bba2e0592e0a9fe6ca9df8079b47",
+    "strategy_coverage/config.json": "6630a10f4905f2052d42ad922bbe8070384d837ca716b61e2a049db48e57c2dd",
+    "strategy_coverage/outcomes.jsonl.gz": "acef1611ae748e79b29c1e54b8b43ef6ff74e8f2ca79463fb527cda386f9cc83",
+    "strategy_coverage/training_metrics.csv": "aa315d8c32064824c46071e2394f082b7014d039c69f0a5129fbf9200a85ea47",
+    "strategy_mixing/config.json": "def0fa55ef254002dee1bb1f738019df73ec3be4f61ec14f0c3089c072ec06e4",
+    "strategy_mixing/outcomes.jsonl.gz": "e1060d5eeaaff4da7b4c2242cb67fe4c72c0a8846b3f5404666caa18928f570e",
+    "strategy_mixing/training_metrics.csv": "52d4d549626d280b146be50804c6c592a3eed90594dece83154261d28de599e7"
+  }
+}

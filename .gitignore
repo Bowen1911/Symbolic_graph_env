@@ -20,3 +20,11 @@ __pycache__/
 *.tmp
 *.safetensors
 *.ckpt
+
+# Keep local extractions and scratch outputs out of the published data.
+/experiments/**/*.jsonl
+/experiments/**/tmp/
+/experiments/**/logs/
+/experiments/**/checkpoints/
+/experiments/**/*.env
+.ipynb_checkpoints/
