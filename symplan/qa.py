@@ -1,6 +1,5 @@
-"""Qwen3 QA 渲染：Q 文本模板（附录 A）、think/非 think 两种视图、target_hash。
-
-本模块不依赖 tokenizer；`measure_tokens` 仅在显式传入 tokenizer 时使用。
+"""Render Qwen3 prompts, search traces and plan-only answers. Token counting requires an
+explicitly supplied tokenizer.
 """
 
 from __future__ import annotations
@@ -20,7 +19,7 @@ THINKING_OFF = "off"
 THINKING_ON = "on"
 THINKING = (THINKING_OFF, THINKING_ON)
 
-# 首版只允许这两种组合（第 8.3 节）。
+# Only these view and thinking combinations are supported.
 ALLOWED_PROTOCOLS = {(VIEW_PLAN, THINKING_OFF), (VIEW_SEARCH, THINKING_ON)}
 
 PROMPT_MODE_NONE = "none"
@@ -121,7 +120,7 @@ def prompt_variant(
     view: str, directions: Sequence[str], vector_format: str = env.VECTOR_DENSE,
     prompt_style: str = PROMPT_DETAILED,
 ) -> str:
-    """模板变体标识，写入 manifest 并参与 target_hash（第 10.2 节）。"""
+    """Identify the prompt template variant for the manifest."""
     if prompt_style not in PROMPT_STYLES:
         raise ValueError(f"未知 prompt_style: {prompt_style}")
     if prompt_style == PROMPT_STRUCTURED:
@@ -140,7 +139,7 @@ def prompt_variant(
 
 
 # --------------------------------------------------------------------------- #
-# Q 渲染
+# Prompt rendering
 # --------------------------------------------------------------------------- #
 
 
@@ -179,7 +178,7 @@ def render_question(
     vector_format: str = env.VECTOR_DENSE,
     prompt_style: str = PROMPT_DETAILED,
 ) -> str:
-    """按附录 A 组装 Q。事件语法段只覆盖 directions 给出的方向集合。"""
+    """Assemble the question with event grammar for the requested directions only."""
     if prompt_style not in PROMPT_STYLES:
         raise ValueError(f"未知 prompt_style: {prompt_style}")
     if prompt_style == PROMPT_STRUCTURED:
@@ -208,12 +207,12 @@ def render_question(
 
 
 # --------------------------------------------------------------------------- #
-# assistant 渲染
+# Assistant rendering
 # --------------------------------------------------------------------------- #
 
 
 def split_trace(trace: Sequence[str]) -> tuple[list[str], str, str]:
-    """把完整轨迹拆成 (搜索事件, PLAN 行, END 行)。"""
+    """Split a complete trace into search events, the PLAN line and the END line."""
     plan_idx = None
     for i, line in enumerate(trace):
         if line == "PLAN" or line.startswith("PLAN "):
@@ -225,7 +224,7 @@ def split_trace(trace: Sequence[str]) -> tuple[list[str], str, str]:
 
 
 def render_assistant(result: SolveResult, view: str, thinking: str) -> str:
-    """同一 SolveResult 渲染两种视图；PLAN/END 一致（第 10.1 节）。"""
+    """Render either view of a solution with identical PLAN and END lines."""
     check_protocol(view, thinking)
     if not result.solved:
         raise ValueError(f"{result.world_id}:{result.mode} 状态为 {result.status}，不可导出")
@@ -264,7 +263,7 @@ def _canonical_segment(text: str) -> str:
 
 
 def target_hash(world_id: str, question: str, assistant: str) -> str:
-    """第 10.2 节：三段规范化后以 \\x00 连接，取 SHA-256 前 16 字节。"""
+    """Return the first 16 bytes of SHA-256 over three normalized, NUL-separated fields as hex."""
     payload = "\x00".join(
         [_canonical_segment(world_id), _canonical_segment(question), _canonical_segment(assistant)]
     )
@@ -272,7 +271,7 @@ def target_hash(world_id: str, question: str, assistant: str) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# QA 记录
+# QA records
 # --------------------------------------------------------------------------- #
 
 
@@ -340,7 +339,7 @@ def render_qa(
     vector_format = result.limits.vector_format
     teacher_mode = result.mode if prompt_mode == PROMPT_MODE_TEACHER else None
     if teacher_mode is not None:
-        # 显式指定模式时 Q 已给出方向，事件语法段只描述该方向。
+        # A mode label fixes the direction, so include only that direction's grammar.
         directions = (search.direction_of(teacher_mode),)
     question = render_question(
         world,
@@ -378,18 +377,18 @@ def render_qa(
 
 
 # --------------------------------------------------------------------------- #
-# 长度审计
+# Length audit
 # --------------------------------------------------------------------------- #
 
 
 def load_tokenizer(path: str):
-    from transformers import AutoTokenizer  # 延迟导入，首版核心路径不依赖
+    from transformers import AutoTokenizer  # Import lazily to keep the core independent of tokenizer libraries.
 
     return AutoTokenizer.from_pretrained(path, trust_remote_code=True)
 
 
 def measure_tokens(tokenizer, record: QARecord) -> dict:
-    """按实际渲染文本计量，分别报告输入、think、最终方案 token 数。"""
+    """Measure tokens in the rendered input, reasoning and final plan separately."""
 
     def count(text: str) -> int:
         return len(tokenizer(text, add_special_tokens=False)["input_ids"])

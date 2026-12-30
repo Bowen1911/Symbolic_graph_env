@@ -1,7 +1,6 @@
-"""问题生成：family × structure × 复杂度参数，植入见证方案并做结构去重。
-
-生成流程按第 6.1 节：构造 → 替代/竞争 → 干扰 → 打乱符号与规则 ID → 独立执行器验证
-→ 可选的策略优势筛选 → 去重写入。槽位分配按第 6.3 节公式，配额按第 6.4 节。
+"""Generate worlds with planted witness plans and structural deduplication. Add alternatives,
+competitors and distractors before permuting symbols and rules. Verify the witness
+independently before applying optional strategy filters.
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ STRUCTURES = ("chain", "merge", "alternative", "competition", "trap", "divergenc
 MAIN_STRUCTURES = ("chain", "merge", "alternative", "competition", "trap")
 TRAP_FAMILIES = ("deep-trap", "wide-trap")
 
-# 第 6.4 节 mixed 默认配额，版本化常量。
+# Versioned default quotas for mixed structures.
 MIXED_QUOTA: dict[str, float] = {
     "chain": 0.15,
     "merge": 0.25,
@@ -32,7 +31,7 @@ MIXED_QUOTA: dict[str, float] = {
 }
 QUOTA_VERSION = "1.0"
 
-# 第 6.3 节 level 预设。
+# Difficulty presets.
 LEVELS: dict[str, dict] = {
     "easy": {
         "resources": (8, 12),
@@ -66,7 +65,7 @@ Range = tuple[int, int]
 
 
 def parse_range(spec: str, name: str) -> Range:
-    """解析正整数或闭区间 `lo:hi`。"""
+    """Parse a positive integer or an inclusive lo:hi range."""
     text = str(spec).strip()
     if ":" in text:
         lo_s, hi_s = text.split(":", 1)
@@ -137,7 +136,7 @@ class GenConfig:
 
     @property
     def structural_filters(self) -> bool:
-        """是否启用了第 7.1 节的分歧位置或关键步筛选。"""
+        """Check whether divergence position or criticality filters are active."""
         return any(
             (self.divergence_expansions, self.plan_shared_prefix, self.critical_steps)
         )
@@ -190,12 +189,12 @@ def validate_config(cfg: GenConfig) -> None:
         raise ValueError("--structure divergence 要求 --steps 下界不小于 3")
     if cfg.structural_filters and cfg.pair is None:
         raise ValueError("--divergence-expansions/--plan-shared-prefix/--critical-steps 需要 --pair")
-    # 规则数下界必须容纳见证方案所需的不同规则数（第 6.3 节）。
+    # The lower rule bound must fit all distinct witness rules.
     if cfg.rules[0] < cfg.steps[1]:
         raise ValueError(
             f"--rules 下界 {cfg.rules[0]} 小于 --steps 上界 {cfg.steps[1]}，见证方案无法放入"
         )
-    # 资源数下界需容纳目标、中间对象与至少一个基础资源。
+    # Reserve symbols for the goal, intermediate products and at least one base resource.
     if cfg.resources[0] < cfg.steps[1] + 1:
         raise ValueError(
             f"--resources 下界 {cfg.resources[0]} 不足以容纳 {cfg.steps[1]} 步见证方案"
@@ -203,7 +202,7 @@ def validate_config(cfg: GenConfig) -> None:
 
 
 def resolve_level(level: str | None, overrides: dict) -> dict:
-    """`--level` 提供默认值，显式参数覆盖 level。"""
+    """Apply explicit overrides to the selected level defaults."""
     base = dict(LEVELS[level]) if level else {}
     out = dict(LEVELS["medium"])
     out.update(base)
@@ -212,7 +211,7 @@ def resolve_level(level: str | None, overrides: dict) -> dict:
 
 
 def apply_family(cfg: GenConfig) -> GenConfig:
-    """family 对复杂度参数的修正（第 6.2 节）。"""
+    """Adjust complexity parameters for the problem family."""
     if cfg.family == "foundation":
         lo, hi = cfg.steps
         cfg = _replace(cfg, steps=(lo, min(hi, max(lo, 4))), distractors=cfg.distractors * 0.5)
@@ -229,12 +228,12 @@ def _replace(cfg: GenConfig, **kwargs) -> GenConfig:
 
 
 # --------------------------------------------------------------------------- #
-# 配额与槽位
+# Quotas and slots
 # --------------------------------------------------------------------------- #
 
 
 def allocate_quota(count: int, quota: dict[str, float] = MIXED_QUOTA) -> dict[str, int]:
-    """最大余数法，平局按 MAIN_STRUCTURES 顺序打破。"""
+    """Allocate by largest remainder, breaking ties in MAIN_STRUCTURES order."""
     raw = {k: count * quota[k] for k in MAIN_STRUCTURES}
     base = {k: int(raw[k]) for k in MAIN_STRUCTURES}
     remainder = count - sum(base.values())
@@ -247,7 +246,7 @@ def allocate_quota(count: int, quota: dict[str, float] = MIXED_QUOTA) -> dict[st
 
 
 def structure_slots(cfg: GenConfig) -> list[str]:
-    """预定结构槽位。同一 seed 下与 workers 无关。"""
+    """Assign structure slots deterministically for a given seed, independent of worker count."""
     if cfg.structure != "mixed":
         return [cfg.structure] * cfg.count
     if cfg.family in TRAP_FAMILIES:
@@ -266,7 +265,7 @@ def _derive_seed(*parts) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# 候选构造
+# Candidate construction
 # --------------------------------------------------------------------------- #
 
 
@@ -366,7 +365,7 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
 
     children = _build_tree(rng, n_steps, arity, structure)
 
-    # 叶子槽位：每个无子节点至少一个，再按剩余初始资源预算分配。
+    # Reserve one slot per leaf, then distribute the remaining initial resources.
     leaf = [1 if not children[i] else 0 for i in range(n_steps)]
     budget = target_units - sum(leaf)
     if budget < 0:
@@ -381,7 +380,7 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
             room -= 1
     total_leaf = sum(leaf)
 
-    # 符号角色分配。
+    # Assign roles to symbols.
     n_alt_steps = 0
     shared_prefix = None
     if structure == "alternative":
@@ -401,7 +400,7 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
         n_alt_steps = n_steps - shared_prefix
         if n_alt_steps > n_alt:
             raise Reject("divergence_slots_too_few")
-    avail = n_res - n_steps - n_alt_steps  # 目标 + 见证中间 + 替代中间 已占 n_steps+n_alt_steps
+    avail = n_res - n_steps - n_alt_steps  # The goal and intermediate products use n_steps + n_alt_steps symbols.
     if avail < 1:
         raise Reject("resources_too_few")
     n_base = min(max(1, total_leaf), max(1, avail // 2))
@@ -416,7 +415,7 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
     decoy_roles = [f"D{i}" for i in range(n_decoy)]
     roles = [goal_role] + inter_roles + alt_roles + base_roles + decoy_roles
     if len(roles) != n_res:
-        # 余下的符号作为未被任何规则使用的无关资源。
+        # Leave the remaining resource symbols unused by all rules.
         decoy_roles.extend(f"D{n_decoy + k}" for k in range(n_res - len(roles)))
         n_decoy = len(decoy_roles)
         roles = [goal_role] + inter_roles + alt_roles + base_roles + decoy_roles
@@ -439,8 +438,8 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
             ConsRule(tag=f"w{node}", consume=consume, produce={out_role[node]: 1}, role="witness")
         )
 
-    # 把初始资源补到 target_units：优先 decoy，其次 base，不加入目标资源。
-    # forced_prefix 下只用 decoy，避免基础资源的额外单位使见证规则在前段重复可执行。
+    # Fill to target_units with decoys first, then base resources. Exclude the goal.
+    # With forced_prefix, use only decoys so witness rules cannot fire twice in the prefix.
     pad = target_units - sum(initial.values())
     if cfg.forced_prefix is not None:
         pad_pool = decoy_roles
@@ -483,7 +482,7 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
         alt_tags.append([f"a{n}" for n in _postorder(alt_children)])
 
     if structure == "divergence":
-        # 见证方案的前 j 步后状态上接出一条使用新中间对象的尾段。
+        # Branch after j witness steps using fresh intermediate products.
         assert shared_prefix is not None
         j = shared_prefix
         m = n_alt_steps
@@ -502,7 +501,7 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
         witness_order = [f"w{n}" for n in _postorder(children)]
         alt_tags.append(witness_order[:j] + [f"a{i}" for i in range(m)])
 
-    # 竞争规则：在见证路径上制造两个分别可执行但不能同时满足的规则。
+    # Add two individually applicable rules that compete for a resource on the witness path.
     if structure == "competition":
         if not decoy_roles:
             raise Reject("competition_needs_decoy")
@@ -527,9 +526,9 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
         )
         n_dis = max(0, n_dis - 1)
 
-    # 替代有效构造：为已有中间对象增加另一条产生方式。
-    # 用见证树的子树规模约束输入深度，否则替代规则会形成绕过见证链的捷径，
-    # 使 --steps 对实际解长度失去控制。
+    # Give an existing intermediate product another production rule.
+    # Bound input depth by witness subtree size to prevent shortcuts
+    # that would undermine control of solution length via --steps.
     existing = {(_freeze(r.consume), _freeze(r.produce)) for r in rules}
     inter_pool = inter_roles + alt_roles
     sub_by_role: dict[str, int] = {
@@ -564,7 +563,7 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
         filled += 1
     used_alt += filled
 
-    # 干扰构造：deep-trap 用链式，wide-trap 用并列单步，其余混合。
+    # Use chains for deep traps, parallel single steps for wide traps, and a mix otherwise.
     trap_entry_tags: list[str] = []
     placed_dis = 0
     if n_dis > 0:
@@ -629,7 +628,7 @@ def build_construction(cfg: GenConfig, structure: str, rng: random.Random) -> Co
                     role=cons_rule.role,
                 )
             )
-        # 去掉注入后重复的规则
+        # Remove duplicate rules after injection.
         seen: set[tuple] = set()
         rules = []
         for cons_rule in gated:
@@ -677,7 +676,7 @@ def _freeze(mapping: dict[str, int]) -> tuple:
 
 
 def construction_payload(cons: Construction) -> str:
-    """group_id 的来源：角色名命名的底层构造，与最终符号和规则顺序无关。"""
+    """Describe the construction by role for group_id, independent of display order."""
     return json.dumps(
         {
             "structure": cons.structure,
@@ -693,12 +692,12 @@ def construction_payload(cons: Construction) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# 构造 -> World
+# Convert a construction to a World
 # --------------------------------------------------------------------------- #
 
 
 def materialize(cons: Construction, rng: random.Random) -> tuple[World, dict[str, str]]:
-    """打乱符号与规则展示顺序，重新分配规则 ID（第 6.1 节第 4 步）。"""
+    """Shuffle resource and rule presentation order and reassign rule IDs."""
     names = symbol_names(len(cons.roles))
     perm = list(cons.roles)
     rng.shuffle(perm)
@@ -740,7 +739,7 @@ def materialize(cons: Construction, rng: random.Random) -> tuple[World, dict[str
 
 
 # --------------------------------------------------------------------------- #
-# 结构证据（第 6.4 节）
+# Structural evidence
 # --------------------------------------------------------------------------- #
 
 
@@ -759,7 +758,7 @@ def witness_states(world: World, plan: Sequence[str]) -> list[tuple[int, ...]]:
 
 
 def find_competition(world: World, states: Sequence[tuple[int, ...]]):
-    """在见证路径状态上枚举规则对，返回 (状态, 规则对)。"""
+    """Enumerate rule pairs along the witness path and return (state, rule pair)."""
     n = world.n_resources
     for state in states:
         ready = [r for r in world.rules if env.applicable(state, r)]
@@ -829,7 +828,7 @@ def structure_evidence(
 
 
 def forced_prefix_holds(world: World, plan: Sequence[str], k: int) -> bool:
-    """前 k 个状态上是否只有一条规则可执行（第 6.8 节）。"""
+    """Check whether exactly one rule is applicable in each of the first k states."""
     state = world.initial
     for t in range(min(k, len(plan))):
         if sum(1 for r in world.rules if env.applicable(state, r)) != 1:
@@ -845,7 +844,7 @@ def forced_prefix_holds(world: World, plan: Sequence[str], k: int) -> bool:
 
 
 def structure_tags(world: World, cons: Construction, plan: Sequence[str]) -> list[str]:
-    """主结构之外的辅助标签，按实际构造判断。"""
+    """Derive additional structure tags from the constructed world."""
     tags = [cons.structure]
     if cons.structure != "chain" and _tree_height(cons.tree_children) >= 3:
         tags.append("chain")
@@ -859,12 +858,12 @@ def structure_tags(world: World, cons: Construction, plan: Sequence[str]) -> lis
 
 
 # --------------------------------------------------------------------------- #
-# 优势筛选（第 7 节）
+# Strategy advantage filters
 # --------------------------------------------------------------------------- #
 
 
 def qualify(world: World, cfg: GenConfig) -> dict | None:
-    """按 pair/budget/class 认证优势类别。不满足返回 None。"""
+    """Check the requested mode pair, budget and advantage class. Return None on mismatch."""
     if cfg.pair is None:
         return None
     budget = int(cfg.budget or 0)
@@ -941,7 +940,7 @@ def qualify(world: World, cfg: GenConfig) -> dict | None:
 
 
 # --------------------------------------------------------------------------- #
-# 单个候选
+# Individual candidates
 # --------------------------------------------------------------------------- #
 
 
@@ -953,7 +952,7 @@ class Candidate:
 
 
 def make_candidate(cfg: GenConfig, structure: str, slot: int, attempt: int) -> Candidate | str:
-    """生成一个候选并做本地校验。返回 Candidate 或拒绝原因。"""
+    """Generate and validate one candidate. Return the candidate or a rejection reason."""
     rng = random.Random(_derive_seed(cfg.seed, slot, attempt))
     try:
         cons = build_construction(cfg, structure, rng)
@@ -1002,7 +1001,7 @@ def make_candidate(cfg: GenConfig, structure: str, slot: int, attempt: int) -> C
 
 
 def slot_worker(args: tuple) -> tuple:
-    """进程池入口：对单个槽位尝试若干候选，返回首个本地通过的候选。"""
+    """Try candidates for one slot in a worker process and return the first locally valid one."""
     cfg, structure, slot, attempt_lo, attempt_hi = args
     rejections: Counter = Counter()
     for attempt in range(attempt_lo, attempt_hi):

@@ -1,4 +1,4 @@
-"""轨迹协议与模式判别（第 12.3 节 4–8、18–21）。"""
+"""Trace protocol and mode compatibility."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from tests.fixtures import (
 
 
 def test_doc_traces_reproduced_exactly():
-    """第 4.2 节两条轨迹逐行等于求解器输出。"""
+    """Compare both fixture traces to solver output line by line."""
     world = example_world()
     assert search.solve(world, "forward-bfs").trace == FORWARD_TRACE
     assert search.solve(world, "forward-dfs").trace == FORWARD_TRACE
@@ -108,10 +108,10 @@ def test_shared_prefix_compatible_with_both_then_diverges():
 
 
 def test_legal_nonfixed_schedule_separated_from_process_error():
-    """合法但非 FIFO/LIFO 的 frontier 顺序：通用检查通过，固定模式不相容。"""
+    """A legal frontier order may satisfy neither FIFO nor LIFO."""
     world = binary_tree_world(3)
     bfs = search.solve(world, "forward-bfs")
-    # 把第二次 EXPAND 换成 frontier 中的另一个节点，并重放其后继。
+    # Expand a different frontier node at step two and replay its successors.
     reordered = _replay_with_order(world, [0, 2])
     check = verify.verify_search(world, reordered, modes=search.MODES, prefix=True)
     assert check.first_error is None
@@ -122,7 +122,7 @@ def test_legal_nonfixed_schedule_separated_from_process_error():
 
 
 def _replay_with_order(world, order):
-    """按给定的节点取出顺序生成合法事件前缀，用于构造非固定调度的轨迹。"""
+    """Build a legal trace prefix using a custom node expansion order."""
     lines: list[str] = []
     vectors = [world.initial]
     visited = {world.initial: 0}
@@ -149,7 +149,7 @@ def _replay_with_order(world, order):
 
 
 def test_budget_boundary_inclusive():
-    """第 B 个节点为目标算成功，第 B+1 个不算。"""
+    """A goal at node B fits the budget; a goal at node B + 1 exceeds it."""
     world = deadend_world(10)
     dfs_cost = search.solve(world, "forward-dfs").cost.checked_nodes
     assert dfs_cost == 12
@@ -168,7 +168,7 @@ def test_budget_exceeded_trace_ends_with_close():
     assert result.plan is None
     assert result.trace[-1].startswith("CLOSE ")
     assert sum(1 for line in result.trace if line.startswith("EXPAND ")) == 5
-    # 失败轨迹可直接作为 prefix 输入。
+    # A failed search trace can be checked as a prefix.
     check = verify.verify_search(world, result.trace, prefix=True)
     assert check.first_error is None
     assert check.parse_status == verify.PARSE_PREFIX
@@ -275,7 +275,7 @@ def test_prefix_still_reports_determined_error():
 
 
 def test_valid_plan_with_invalid_search():
-    """搜索过程错误但最终方案有效：plan_valid=true、search_valid=false。"""
+    """A valid final plan may accompany an invalid search."""
     world = example_world()
     trace = list(FORWARD_TRACE)
     trace.insert(1, "NEW n9 VIA r1 STATE 0 0 0 0 1")

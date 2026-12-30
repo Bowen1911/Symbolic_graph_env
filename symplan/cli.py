@@ -1,7 +1,5 @@
-"""四个子命令的命令行入口：generate / solve / export / verify。
-
-统一入口 `python -m symplan`。所有命令的参数以 `--help` 展示；命令行参数覆盖
-`--level` 预设。每个生产命令在输出旁写出机器可读统计（第 6.6 节）。
+"""Command-line interface for generate, solve, export and verify. Explicit options override
+level presets. Each command writes machine-readable statistics alongside its output.
 """
 
 from __future__ import annotations
@@ -28,12 +26,12 @@ RESULT_ROOT = Path("result")
 
 
 # --------------------------------------------------------------------------- #
-# 通用工具
+# Shared utilities
 # --------------------------------------------------------------------------- #
 
 
 class Progress:
-    """终端与日志同时输出的进度，含 resume 起点与 ETA（跳过 resume 部分的估计）。"""
+    """Report progress to the console and log. Estimate time from work done since resuming."""
 
     def __init__(self, total: int, label: str, *, done: int = 0, stream=sys.stderr):
         self.total = total
@@ -429,7 +427,7 @@ def cmd_solve(args: argparse.Namespace) -> int:
 def _write_divergence(
     path: str, worlds: dict[str, World], modes: Sequence[str], records: Sequence[dict]
 ) -> None:
-    """逐题逐模式对写出第 9.4 节的分歧结构量。"""
+    """Write divergence statistics for each world and pair of modes."""
     by_world: dict[str, dict[str, SolveResult]] = defaultdict(dict)
     for payload in records:
         by_world[str(payload["world_id"])][str(payload["mode"])] = SolveResult.from_dict(payload)
@@ -649,7 +647,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         keep = _stratified_sample(per_world, worlds, args.limit_worlds, args.seed)
         per_world = {wid: per_world[wid] for wid in keep}
 
-    # 目标权重：同一 Q 下对实际可用来源模式等权分配。
+    # Give the available source modes equal weight within each question.
     out_records: list[qa.QARecord] = []
     for wid in sorted(per_world):
         groups: dict[str, list[qa.QARecord]] = defaultdict(list)
@@ -727,7 +725,7 @@ def cmd_export(args: argparse.Namespace) -> int:
 
 
 def _vector_format_of(solutions: dict) -> str:
-    """从 solutions 读出统一的向量编码；混用时报错。"""
+    """Read the common vector format and reject mixed encodings."""
     formats = {
         r.limits.vector_format for per_mode in solutions.values() for r in per_mode.values()
     }
@@ -742,7 +740,7 @@ def _stratified_sample(
     limit: int,
     seed: int,
 ) -> list[str]:
-    """按主结构分层的稳定 seeded 顺序选取，保持输入结构比例。"""
+    """Sample in a stable seeded order, preserving the proportions of primary structures."""
     strata: dict[str, list[str]] = defaultdict(list)
     for wid in sorted(per_world):
         strata[str(worlds[wid].meta.get("structure", ""))].append(wid)
@@ -1249,7 +1247,7 @@ def _verify_stats(results: Sequence[verify.VerifyResult]) -> dict:
 
 
 def _critical_step_table(results: Sequence[verify.VerifyResult]) -> dict:
-    """首错步是否为关键步，与最终方案是否有效的 2x2 表。"""
+    """Cross-tabulate first-error criticality and final plan validity."""
     table: Counter = Counter()
     for r in results:
         if r.first_error_at_critical_step is None or r.plan_valid is None:
@@ -1263,7 +1261,7 @@ def _critical_step_table(results: Sequence[verify.VerifyResult]) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# 参数
+# Argument parsing
 # --------------------------------------------------------------------------- #
 
 

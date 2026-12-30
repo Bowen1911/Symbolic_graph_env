@@ -1,7 +1,5 @@
-"""符号资源推理环境的核心语义。
-
-包含世界定义与校验、正向状态转移、反向需求回归、最终方案验证，以及附录 C 的错误码
-与附录 D 的标识哈希。本模块不依赖项目内其他模块。
+"""Core world validation, state transitions, demand regression, plan verification and
+identifiers. This module has no dependencies on other project modules.
 """
 
 from __future__ import annotations
@@ -25,7 +23,7 @@ INT_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")
 
 
 # --------------------------------------------------------------------------- #
-# 错误码（附录 C）
+# Error codes
 # --------------------------------------------------------------------------- #
 
 PARSE_ERROR = "PARSE_ERROR"
@@ -149,12 +147,12 @@ ERROR_CODE_DESCRIPTIONS = {
 
 
 class WorldError(ValueError):
-    """世界定义不满足首版约束。入口报错，不做静默修正。"""
+    """A world violates the constraints and must be rejected without modification."""
 
 
 @dataclass(frozen=True)
 class Issue:
-    """单个违例：稳定错误码加位置。"""
+    """A single violation with a stable code and location."""
 
     code: str
     line: int | None = None
@@ -165,7 +163,7 @@ class Issue:
 
 
 # --------------------------------------------------------------------------- #
-# 世界
+# World definitions
 # --------------------------------------------------------------------------- #
 
 
@@ -199,7 +197,9 @@ class World:
 
     @property
     def total_units(self) -> int:
-        """初态总资源量 m。正向转移不增加总量，故也是可达状态与反向需求的上限。"""
+        """Initial resource total. Since rules cannot increase it, this also bounds reachable
+        states and regressed demands.
+        """
         return sum(self.initial)
 
     def rule(self, rule_id: str) -> Rule | None:
@@ -255,7 +255,7 @@ class World:
 
 
 def validate_world(world: World) -> None:
-    """检查第 2.1 节的首版约束。不满足即报错。"""
+    """Raise an error if the world violates the resource or rule constraints."""
     n = len(world.symbols)
     if n == 0:
         raise WorldError("资源列表为空")
@@ -300,7 +300,7 @@ def validate_world(world: World) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# 向量的两种文本编码（附录 B）
+# Vector encodings
 # --------------------------------------------------------------------------- #
 
 VECTOR_DENSE = "dense"
@@ -314,10 +314,8 @@ SPARSE_TERM_RE = re.compile(r"^([^\s:]+):(0|[1-9][0-9]*)$")
 def format_vector(
     vec: Sequence[int], symbols: Sequence[str] | None = None, fmt: str = VECTOR_DENSE
 ) -> str:
-    """把计数向量渲染为事件行中的文本。
-
-    `dense` 逐项列出全部计数；`sparse` 只列非零项，按资源顺序升序，全零写 `-`。
-    两种编码都是规范的：给定向量只有一种渲染结果。
+    """Render a canonical count vector. Dense encoding includes every count. Sparse encoding
+    lists nonzero counts in resource order and uses a dash for the zero vector.
     """
     if fmt == VECTOR_DENSE:
         return " ".join(str(v) for v in vec)
@@ -330,7 +328,9 @@ def format_vector(
 
 
 def detect_vector_format(tokens: Sequence[str]) -> str:
-    """按首个记号判定编码。数字开头为 dense，含冒号或等于 `-` 为 sparse。"""
+    """Infer the encoding from the first token: a number is dense, a colon or dash indicates
+    sparse.
+    """
     if not tokens:
         return VECTOR_DENSE
     return VECTOR_SPARSE if (":" in tokens[0] or tokens[0] == EMPTY_VECTOR_TOKEN) else VECTOR_DENSE
@@ -339,9 +339,8 @@ def detect_vector_format(tokens: Sequence[str]) -> str:
 def parse_vector(
     tokens: Sequence[str], symbols: Sequence[str]
 ) -> tuple[Vector | None, str, str | None]:
-    """解析向量记号序列，返回 (向量, 编码, 错误码)。
-
-    dense 要求项数等于资源数；sparse 要求符号已知、不重复、按资源顺序升序、计数为正。
+    """Return (vector, encoding, error code). Dense vectors have one count per resource. Sparse
+    entries must have positive counts and distinct known symbols in resource order.
     """
     n = len(symbols)
     fmt = detect_vector_format(tokens)
@@ -368,7 +367,7 @@ def parse_vector(
         if name not in index:
             return None, fmt, VECTOR_SYMBOL_UNKNOWN
         if count == 0:
-            # 零项必须省略，否则同一向量会有多种写法。
+            # Omit zero counts to keep the sparse representation unique.
             return None, fmt, PARSE_ERROR
         pos = index[name]
         if out[pos]:
@@ -381,12 +380,12 @@ def parse_vector(
 
 
 # --------------------------------------------------------------------------- #
-# 状态转移与需求回归
+# State transitions and demand regression
 # --------------------------------------------------------------------------- #
 
 
 def dominates(left: Sequence[int], right: Sequence[int]) -> bool:
-    """逐坐标判断 left >= right。"""
+    """Test whether left is at least right in every component."""
     return all(a >= b for a, b in zip(left, right))
 
 
@@ -395,14 +394,14 @@ def applicable(state: Vector, rule: Rule) -> bool:
 
 
 def step(state: Vector, rule: Rule) -> Vector | None:
-    """正向转移 T(s,r)=s-u_r+v_r；不可执行返回 None。"""
+    """Apply s - inputs + outputs, or return None if the rule is inapplicable."""
     if not applicable(state, rule):
         return None
     return tuple(s - c + p for s, c, p in zip(state, rule.consume, rule.produce))
 
 
 def regress(demand: Vector, rule: Rule, total_units: int) -> Vector | None:
-    """反向回归 Regress(d,r)=u_r+max(d-v_r,0)；总需求超过 m 返回 None。"""
+    """Regress to inputs + max(demand - outputs, 0). Return None if the total exceeds m."""
     out = tuple(c + max(d - p, 0) for d, c, p in zip(demand, rule.consume, rule.produce))
     if sum(out) > total_units:
         return None
@@ -432,16 +431,14 @@ def world_regress(world: World, demand: Vector, rule_id: str) -> Vector | None:
 
 
 # --------------------------------------------------------------------------- #
-# 最终方案验证
+# Plan verification
 # --------------------------------------------------------------------------- #
 
 
 @dataclass
 class PlanCheck:
-    """方案验证结果与资源开销记账。
-
-    `valid` 只表示可执行且达成目标。冗余步骤按第 2.2 节是合法的，其代价由
-    `first_goal_step`、`state_revisits` 与资源记账反映，不影响 `valid`。
+    """Plan validity and resource accounting. An executable plan that reaches the goal may
+    contain redundant steps. First goal time, revisits and resource use record their cost.
     """
 
     valid: bool
@@ -483,10 +480,9 @@ class PlanCheck:
 def verify_plan(
     world: World, plan: Sequence[str], max_steps: int | None = None
 ) -> PlanCheck:
-    """从 s_0 逐步执行规则序列，全部成功后检查目标，并记录资源开销。
-
-    不要求最后一步首次达到目标，不禁止冗余步骤，不检查最优性。`line` 为 1 起的步序号。
-    `max_steps` 为方案长度上限，超出时直接返回 `PLAN_TOO_LONG`，不执行任何步骤。
+    """Execute the plan from the initial state, track resource costs and check the final goal.
+    Steps are numbered from one. Redundancy is allowed and optimality is unchecked. Reject
+    plans longer than max_steps before execution.
     """
     units_initial = sum(world.initial)
     base = PlanCheck(
@@ -535,7 +531,7 @@ def verify_plan(
             )
             return base
         if sum(nxt) > sum(state):
-            # 首版规则约束保证总量不增加；若触发说明世界定义违反契约。
+            # An increase in total resources indicates a violation of the world constraints.
             monotone = False
         state = nxt
         if state in seen:
@@ -559,7 +555,7 @@ def verify_plan(
 
 
 # --------------------------------------------------------------------------- #
-# 可达性、修复代价与步骤分类（第 6.9 节）
+# Reachability, repair cost and step classification
 # --------------------------------------------------------------------------- #
 
 DEFAULT_CRITICALITY_STATES = 20_000
@@ -579,11 +575,8 @@ KIND_UNKNOWN = "unknown"
 def shortest_distance(
     world: World, state: Vector, max_states: int = DEFAULT_CRITICALITY_STATES
 ) -> tuple[str, int | None]:
-    """从 state 到目标的最少步数。
-
-    返回 (状态, 步数)。状态为 `reachable` 时步数有效；`unreachable` 表示穷举完毕仍未
-    达到目标；`undetermined` 表示访问状态数超过 max_states，步数为 None。
-    按层展开，因此首次达到目标的深度即最少步数。
+    """Return (status, shortest distance) using breadth-first search. Exhausting the graph
+    proves unreachability. Hitting max_states leaves the distance undetermined.
     """
     from collections import deque
 
@@ -616,7 +609,7 @@ def goal_reachable(world: World, state: Vector, max_states: int = DEFAULT_CRITIC
 
 @dataclass
 class Deviation:
-    """在某一步改用另一条可执行规则的后果。"""
+    """Consequence of choosing another applicable rule at one step."""
 
     rule_id: str
     status: str
@@ -642,7 +635,7 @@ class Deviation:
 
 @dataclass
 class StepOutcome:
-    """单步的可执行规则数与全部替代规则的后果分布。"""
+    """Number of applicable rules and outcomes of alternative choices at a step."""
 
     applicable: int
     best_distance: int | None
@@ -682,7 +675,9 @@ class StepOutcome:
 
     @property
     def kind(self) -> str:
-        """强制步、自由步、浪费步、关键步；另有两个只在分析无效方案时出现的类别。"""
+        """Classify a step as forced, free, wasteful or critical, with two extra cases for
+        invalid plans.
+        """
         if (
             self.undetermined
             or self.best_status == UNDETERMINED
@@ -690,11 +685,11 @@ class StepOutcome:
         ):
             return KIND_UNKNOWN
         if self.best_status == UNREACHABLE:
-            # 该步起点已经不可达，损失发生在更早的步骤。
+            # The goal was already unreachable before this step.
             return KIND_DOOMED
         if self.applicable <= 1:
             return KIND_FORCED
-        # 类别只取决于该状态上是否存在必错选择，与实际选了哪一条无关。
+        # Criticality depends on whether any choice loses the goal, regardless of the rule taken.
         if self.fatal or self.taken_status == UNREACHABLE:
             return KIND_CRITICAL
         if self.wasteful:
@@ -799,10 +794,8 @@ def step_outcome(
     suffix: Sequence[str],
     max_states: int = DEFAULT_CRITICALITY_STATES,
 ) -> StepOutcome:
-    """枚举该状态上的全部可执行规则，给出每条替代规则的后果与修复代价。
-
-    `waste` 为改用该规则后到目标的最少步数，减去从当前状态出发的最少步数加一，即相对
-    最优走法多出的步数。目标不可达时 `waste` 为 None 且 `status` 为 `unreachable`。
+    """Evaluate every applicable rule. Waste is one plus the remaining distance minus the
+    original distance. It is undefined when the goal is unreachable.
     """
     applicable_rules = [r for r in world.rules if applicable(state, r)]
     base_status, base_distance = shortest_distance(world, state, max_states)
@@ -835,7 +828,7 @@ def step_outcome(
             Deviation(rule_id=rule.id, status=status, waste=waste, suffix_valid=suffix_valid)
         )
     if taken not in {r.id for r in applicable_rules}:
-        # 所取规则在该状态不可执行，其后果由调用方的方案验证给出。
+        # The caller checks plan validity when the selected rule cannot be applied.
         taken_status = UNREACHABLE if base_status == UNREACHABLE else REACHABLE
     return StepOutcome(
         applicable=len(applicable_rules),
@@ -850,7 +843,7 @@ def step_outcome(
 def plan_outcome(
     world: World, plan: Sequence[str], max_states: int = DEFAULT_CRITICALITY_STATES
 ) -> PlanOutcome:
-    """沿给定方案逐步计算步骤分类与修复代价。方案必须可执行。"""
+    """Classify steps and compute repair costs along an executable plan."""
     steps: list[StepOutcome] = []
     state = world.initial
     for t, rule_id in enumerate(plan):
@@ -866,7 +859,7 @@ def plan_outcome(
 
 
 # --------------------------------------------------------------------------- #
-# 标识哈希（附录 D）
+# Identifiers and structural hashes
 # --------------------------------------------------------------------------- #
 
 
@@ -877,7 +870,7 @@ def _sha256_hex(payload: str, nbytes: int) -> str:
 def canonical_world_payload(
     symbols: Sequence[str], initial: Sequence[int], goal: Sequence[int], rules: Sequence[Rule]
 ) -> str:
-    """world_id 的规范序列化：键序固定、无空格、按最终顺序。"""
+    """Serialize the final world order with fixed key order and no extra whitespace."""
     return json.dumps(
         {
             "symbols": list(symbols),
@@ -897,21 +890,20 @@ def make_world_id(
 
 
 def make_group_id(construction_payload: str) -> str:
-    """group_id 由打乱符号与规则顺序之前的底层构造决定。"""
+    """Identify the construction before shuffling resource symbols and rules."""
     return "g_" + _sha256_hex(construction_payload, 12)
 
 
 def structure_fingerprint(world: World, rounds: int = 3) -> str:
-    """在符号置换与规则置换下不变的结构指纹（附录 D 第 1–3 步）。
-
-    资源节点初始颜色为 (s0[a], g[a])，规则节点初始颜色为 (|u|_1, |v|_1)；
-    资源 a 与规则 r 之间的边标签为 (u_r[a], v_r[a])，两者为零时无边。
+    """Compute a fingerprint invariant to resource and rule permutations. Initial colors encode
+    initial and goal counts for resources and total inputs and outputs for rules. Edge
+    labels give the consumed and produced counts; omit edges where both are zero.
     """
     n = world.n_resources
     res_color = [_hash_color(("A", world.initial[a], world.goal[a])) for a in range(n)]
     rule_color = [_hash_color(("R", sum(r.consume), sum(r.produce))) for r in world.rules]
 
-    # 邻接：资源 -> [(规则下标, 边标签)]，规则 -> [(资源下标, 边标签)]
+    # Each adjacency list stores the opposite vertex index and its edge label.
     res_adj: list[list[tuple[int, tuple[int, int]]]] = [[] for _ in range(n)]
     rule_adj: list[list[tuple[int, tuple[int, int]]]] = [[] for _ in world.rules]
     for j, rule in enumerate(world.rules):
@@ -944,7 +936,7 @@ def _hash_color(value) -> str:
 
 
 def refined_colors(world: World, rounds: int = 3) -> tuple[list[str], list[str]]:
-    """返回细化后的资源颜色与规则颜色，供同构检查分组。"""
+    """Return refined resource and rule colors for grouping isomorphism candidates."""
     n = world.n_resources
     res_color = [_hash_color(("A", world.initial[a], world.goal[a])) for a in range(n)]
     rule_color = [_hash_color(("R", sum(r.consume), sum(r.produce))) for r in world.rules]
@@ -976,10 +968,8 @@ ISO_STEP_LIMIT = 200_000
 def isomorphic(
     left: World, right: World, step_limit: int = ISO_STEP_LIMIT
 ) -> tuple[bool | None, int]:
-    """精确结构同构检查（附录 D 第 5 步）。
-
-    返回 (结果, 回溯步数)。结果为 None 表示超出回溯步数上限，调用方记
-    `iso_check_unresolved` 并按结构独立处理。
+    """Return (isomorphic, backtracking steps). If the step limit is exceeded, return None for
+    the decision. The caller records iso_check_unresolved and keeps the structures separate.
     """
     if left.n_resources != right.n_resources or len(left.rules) != len(right.rules):
         return False, 0
@@ -989,7 +979,7 @@ def isomorphic(
         return False, 0
 
     n = left.n_resources
-    # 资源候选按颜色分组；规则映射由资源映射推出后校验。
+    # Group resources by color, then derive and check the induced rule mapping.
     candidates = [[b for b in range(n) if rr_color[b] == lr_color[a]] for a in range(n)]
     order = sorted(range(n), key=lambda a: len(candidates[a]))
     right_rule_key = {}
@@ -1001,7 +991,7 @@ def isomorphic(
     steps = 0
 
     def consistent_prefix(pos: int) -> bool:
-        """已映射的资源下标上，检查初态/目标计数一致。"""
+        """Check initial and goal counts at the resource indices mapped so far."""
         a = order[pos]
         b = mapping[a]
         return left.initial[a] == right.initial[b] and left.goal[a] == right.goal[b]
@@ -1049,7 +1039,7 @@ def isomorphic(
 
 
 # --------------------------------------------------------------------------- #
-# JSONL 辅助
+# JSONL helpers
 # --------------------------------------------------------------------------- #
 
 

@@ -1,8 +1,4 @@
-"""符号资源推理环境。
-
-四个子命令 `generate` / `solve` / `export` / `verify` 共享同一环境内核与轨迹协议。
-设计规格见 `doc/symbolic_reasoning_environment_design.md`（1.2 版）。
-"""
+"""Symbolic resource planning with shared generation, search, export and replay protocols."""
 
 from .env import (
     SCHEMA_VERSION,

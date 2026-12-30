@@ -1,4 +1,4 @@
-"""四个子命令的端到端行为（第 12.3 节 9、10、14、15、16、22、23）。"""
+"""End-to-end behavior of all four subcommands."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def test_generate_refuses_overwrite_and_config_change(tmp_path):
     with pytest.raises(SystemExit):
         _gen(out, family="general", count=6)
     with pytest.raises(SystemExit):
-        _gen(out, family="general", count=7, resume="")  # 配置不一致
+        _gen(out, family="general", count=7, resume="")  # Configuration mismatch.
 
 
 def test_generate_resume_has_no_duplicates(tmp_path):
@@ -139,12 +139,12 @@ def test_export_paired_views_share_world_set(pool):
     b = list(iter_jsonl(nonthink))
     assert {r["world_id"] for r in a} == {r["world_id"] for r in b}
     assert len(a) == len(b)
-    # 同一 SolveResult 的两种视图最终 plan 完全相同。
+    # Both views of a solution must preserve the same plan.
     plan_of = lambda rec: rec["messages"][1]["content"].split("</think>")[1]
     by_key_a = {(r["world_id"], r["source_mode"]): plan_of(r) for r in a}
     by_key_b = {(r["world_id"], r["source_mode"]): plan_of(r) for r in b}
     assert by_key_a == by_key_b
-    # 配对权重：每题两个来源模式各 1/2。
+    # Both source modes for a question receive half the weight.
     for rec in a:
         assert rec["target_weight"] == pytest.approx(0.5)
     audit = json.loads((pool / "think_qa.manifest.json").read_text())["audit"]
@@ -248,7 +248,7 @@ def test_export_limit_worlds_keeps_structure_proportions(tmp_path):
     picked = [worlds[i]["meta"]["structure"] for i in ids]
     for name in set(picked):
         assert picked.count(name) >= 1
-    # 同 seed 复跑结果一致。
+    # Repeating a seed must reproduce the results.
     again = out / "lim2.jsonl"
     assert _run(
         "export", "--worlds", out / "worlds.jsonl", "--solutions", out / "s.jsonl",

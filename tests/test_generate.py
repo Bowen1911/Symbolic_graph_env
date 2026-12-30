@@ -1,4 +1,4 @@
-"""生成器配额、槽位与结构证据（第 12.3 节 13、17、25）。"""
+"""Generator quotas, slots and structural evidence."""
 
 from __future__ import annotations
 
@@ -99,7 +99,7 @@ def test_level_defaults_and_overrides():
 
 
 def test_distractor_denominator_is_remaining_slots():
-    """N_dis 以见证占用后的剩余槽位为分母，不是全部规则比例。"""
+    """Compute the distractor ratio over the slots left after allocating the witness."""
     cfg = _cfg(structure="chain", rules=(20, 20), steps=(4, 4), distractors=0.5, count=1)
     outcome = _first_candidate(cfg, "chain")
     budget = outcome.world.meta["rule_budget"]
@@ -180,7 +180,7 @@ def test_fingerprint_invariant_under_renaming_and_reordering():
     cfg = _cfg(structure="merge")
     outcome = _first_candidate(cfg, "merge")
     world = outcome.world
-    # 符号重命名 + 规则重排后指纹不变，同构检查为真。
+    # Renaming symbols and reordering rules preserve fingerprints and isomorphism.
     n = world.n_resources
     order = list(range(n))[::-1]
     remap = {i: order[i] for i in range(n)}

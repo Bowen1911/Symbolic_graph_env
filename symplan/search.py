@@ -1,7 +1,5 @@
-"""四种固定 Teacher：正向/反向 × BFS/DFS。
-
-搜索在执行时直接发射事件（第 3.4 节），事件语法见第 4.2 节与附录 B。调度、去重与
-终止遵循第 3.3 节的 13 条约定。
+"""Deterministic forward and backward BFS and DFS teachers. Emit events during search to
+preserve expansion order, duplicate detection and stopping decisions.
 """
 
 from __future__ import annotations
@@ -24,7 +22,7 @@ STATUS_ERROR = "error"
 
 DEFAULT_MAX_EXPANSIONS = 4096
 DEFAULT_MAX_STATES = 100_000
-DEFAULT_MAX_TRACE_LINES = 0  # 0 表示不限
+DEFAULT_MAX_TRACE_LINES = 0  # Zero means unlimited.
 
 STATUS_TRACE_LIMIT = "trace_limit"
 
@@ -40,7 +38,7 @@ def schedule_of(mode: str) -> str:
 
 
 def vector_keyword(direction: str) -> str:
-    """正向写 STATE，反向写 NEED（第 4.2 节）。"""
+    """Use STATE for forward search and NEED for backward search."""
     if direction == "forward":
         return "STATE"
     if direction == "backward":
@@ -63,7 +61,7 @@ def _check_mode(mode: str) -> None:
 
 
 def parse_modes(spec: str) -> tuple[str, ...]:
-    """解析 `--modes` 列表，保留给定顺序，拒绝重复。"""
+    """Parse --modes in input order and reject duplicate entries."""
     items = [item.strip() for item in spec.split(",") if item.strip()]
     if not items:
         raise ValueError("--modes 为空")
@@ -173,10 +171,8 @@ def format_vector(
 
 
 def solve(world: World, mode: str, limits: Limits | None = None) -> SolveResult:
-    """运行一个固定 Teacher，返回最终方案与完整搜索事件。
-
-    首解即停。预算在取出节点之前判断（约定 11），因此 `budget_exceeded` 的事件前缀
-    末条为 CLOSE，不含残缺的 EXPAND。
+    """Run one teacher until its first solution. Check the budget before removing a node so a
+    budget-limited trace ends at a complete expansion.
     """
     _check_mode(mode)
     limits = limits or Limits()
@@ -223,7 +219,7 @@ def solve(world: World, mode: str, limits: Limits | None = None) -> SolveResult:
             plan = _restore_plan(parent, via, idx, forward)
             check = env.verify_plan(world, plan)
             if not check.valid:
-                # Teacher 恢复的方案未通过独立执行，属于实现异常。
+                # A teacher plan that fails independent execution indicates an implementation error.
                 status = STATUS_ERROR
                 error = check.error
                 break
@@ -290,10 +286,8 @@ def _terminal(world: World, vec: Vector, forward: bool) -> bool:
 def _restore_plan(
     parent: Sequence[int], via: Sequence[str | None], idx: int, forward: bool
 ) -> list[str]:
-    """沿 parent 链恢复正向可执行方案。
-
-    自节点向根走得到 [r_L, ..., r_1]。正向需要根到节点的顺序，故反转；反向的正向方案
-    恰为该反转序列本身（第 3.2 节）。
+    """Follow parent links to recover an executable forward plan. Reverse the chain for forward
+    search. Backward search already yields rules in execution order.
     """
     chain: list[str] = []
     cur = idx
@@ -306,7 +300,7 @@ def _restore_plan(
 
 
 def cost_within_budget(result: SolveResult, budget: int) -> bool | None:
-    """第 8.3 节的预算内判定表。None 表示 unknown。"""
+    """Determine whether the solution fits the budget. None denotes an unknown outcome."""
     if result.status == STATUS_SOLVED:
         return result.cost.checked_nodes <= budget
     if result.status == STATUS_BUDGET:
@@ -317,7 +311,7 @@ def cost_within_budget(result: SolveResult, budget: int) -> bool | None:
 
 
 # --------------------------------------------------------------------------- #
-# 分歧位置（第 5.1 节）
+# Divergence positions
 # --------------------------------------------------------------------------- #
 
 
@@ -335,7 +329,7 @@ def count_expansions(lines: Sequence[str]) -> int:
 
 
 def mode_pairs(modes: Sequence[str]) -> list[tuple[str, str]]:
-    """按 --modes 的给定顺序取全部两元组合。"""
+    """Enumerate unordered pairs in the order supplied to --modes."""
     out: list[tuple[str, str]] = []
     for i, left in enumerate(modes):
         for right in modes[i + 1 :]:
@@ -346,7 +340,7 @@ def mode_pairs(modes: Sequence[str]) -> list[tuple[str, str]]:
 def divergence_record(
     world_id: str, pair: tuple[str, str], left: SolveResult, right: SolveResult
 ) -> dict:
-    """逐题逐模式对的分歧结构量，契约见第 9.4 节。"""
+    """Measure divergence for one world and a pair of modes."""
     both = left.solved and right.solved
     shared_lines = common_prefix_length(left.trace, right.trace) if both else None
     payload = {
@@ -374,7 +368,7 @@ def divergence_record(
 
 
 def frontier_trace(world: World, mode: str, limits: Limits | None = None) -> list[int]:
-    """重放该模式，记录每次 EXPAND 之前的 frontier 规模。"""
+    """Replay this mode and record the frontier size before each EXPAND."""
     limits = limits or Limits()
     forward = direction_of(mode) == "forward"
     fifo = schedule_of(mode) == "fifo"

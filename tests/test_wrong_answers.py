@@ -1,6 +1,5 @@
-"""错误输出的判定：覆盖模型可能产生的各类错误形态（第 4.3、8.4 节）。
-
-分四组：最终方案类错误、搜索过程类错误、过程与答案的四种组合、有限资源内未找到解。
+"""Test invalid plans, search errors, combinations of process and answer validity, and searches
+that end without a solution.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ def tree():
 
 @pytest.fixture
 def body(tree):
-    """正确轨迹去掉末尾的 PLAN/END，便于拼接各种结尾。"""
+    """Strip PLAN and END from a valid trace to test alternative endings."""
     trace = search.solve(tree, "forward-bfs").trace
     return [ln for ln in trace if not (ln.startswith("PLAN") or ln == "END")]
 
@@ -28,7 +27,7 @@ def _text(lines) -> str:
     return "\n".join(lines) + "\n"
 
 
-# --- 一、最终方案类错误 ----------------------------------------------------- #
+# Final plan errors
 
 
 @pytest.mark.parametrize(
@@ -65,7 +64,7 @@ def test_malformed_plan_output_is_parse_error(tree, text):
     assert not result.passed
 
 
-# --- 二、搜索过程类错误 ----------------------------------------------------- #
+# Search errors
 
 
 @pytest.mark.parametrize(
@@ -99,7 +98,7 @@ def test_expanding_an_unknown_node_is_detected(tree, body):
 
 
 def test_bad_frontier_choice_is_detected(tree, body):
-    """取了一个已经被取出的节点。"""
+    """Expand a node that has already been removed from the frontier."""
     idx = next(i for i, ln in enumerate(body) if ln.startswith("EXPAND n1 "))
     mutated = body[:idx] + [body[0]] + body[idx:]
     result = verify.verify_record(tree, _text(mutated), kind="search", modes=("forward-bfs",))
@@ -107,7 +106,7 @@ def test_bad_frontier_choice_is_detected(tree, body):
     assert result.first_error.code == env.BAD_FRONTIER_CHOICE
 
 
-# --- 三、过程与答案的四种组合（第 4.3 节） --------------------------------- #
+# Combinations of search and plan validity
 
 
 def test_four_combinations_of_process_and_answer(tree, body):
@@ -120,7 +119,7 @@ def test_four_combinations_of_process_and_answer(tree, body):
     assert ok_ok.search_outcome == verify.OUTCOME_SOLVED
     assert ok_ok.plan_trace_consistent is True
 
-    # 过程错、答案对：第 4.3 节要求 plan_valid 仍为 true
+    # An invalid search must preserve plan_valid for a correct final answer.
     bad_ok = verify.verify_record(tree, _text(broken + good_plan), kind="search")
     assert bad_ok.plan_valid is True
     assert bad_ok.search_valid is False
@@ -138,7 +137,7 @@ def test_four_combinations_of_process_and_answer(tree, body):
 
 
 def test_jumping_to_plan_keeps_answer_validity(tree, body):
-    """中途放弃搜索直接给出有效方案：答案有效，过程无效。"""
+    """Stopping early with a correct plan gives a valid answer and an incomplete search."""
     result = verify.verify_record(
         tree, _text(body[:3] + ["PLAN r0 r2 r6", "END"]), kind="search"
     )
@@ -147,7 +146,7 @@ def test_jumping_to_plan_keeps_answer_validity(tree, body):
     assert result.first_error.code == env.UNEXPECTED_EVENT
 
 
-# --- 四、有限资源内未找到解 ------------------------------------------------- #
+# No solution within the available resources
 
 
 def test_budget_exhausted_is_distinguished_from_process_error(tree):
@@ -160,7 +159,7 @@ def test_budget_exhausted_is_distinguished_from_process_error(tree):
     assert as_prefix.search_outcome == verify.OUTCOME_BUDGET_EXHAUSTED
     assert as_prefix.checked_nodes == 5
 
-    # --kind search 要求完整轨迹，因此 search_valid 为 false，但原因由 outcome 区分
+    # Search verification requires a complete trace. The outcome records why it failed.
     as_search = verify.verify_record(tree, text, kind="search", budget=5)
     assert as_search.search_valid is False
     assert as_search.first_error.code == env.INCOMPLETE_TRACE
@@ -168,7 +167,7 @@ def test_budget_exhausted_is_distinguished_from_process_error(tree):
 
 
 def test_stopping_early_is_distinguished_from_budget_exhausted(tree, body):
-    """只检查了 2 个节点就停止，预算是 5：属于提前放弃。"""
+    """Stopping after two expansions with a budget of five counts as early termination."""
     short = [ln for ln in body[:7]]
     result = verify.verify_record(tree, _text(short), kind="prefix", budget=5)
     assert result.first_error is None
@@ -177,7 +176,7 @@ def test_stopping_early_is_distinguished_from_budget_exhausted(tree, body):
 
 
 def test_frontier_emptied_without_goal_is_flagged():
-    """合法地把 frontier 取空而未达目标。可解问题上不应出现。"""
+    """A solvable world should never exhaust the frontier without a goal."""
     world = World(
         symbols=("A", "B", "G"),
         initial=(1, 0, 0),
@@ -196,7 +195,7 @@ def test_frontier_emptied_without_goal_is_flagged():
 
 
 def test_truncated_generation_is_a_legal_prefix(tree, body):
-    """生成被截断：末行不完整时标 pending_event，已出现部分仍然检查。"""
+    """Mark the incomplete final line as pending and verify the preceding events."""
     text = "\n".join(body[:4]) + "\nNEW n3 VIA r1 STAT"
     result = verify.verify_record(tree, text, kind="prefix")
     assert result.parse_status == verify.PARSE_PENDING
@@ -208,7 +207,7 @@ def test_truncated_generation_is_a_legal_prefix(tree, body):
 
 
 def test_within_budget_separate_from_validity(tree):
-    """搜索完整正确但超出预算：三个字段分别记录。"""
+    """Report search validity, plan validity and budget compliance independently."""
     full = search.solve(tree, "forward-bfs")
     assert full.cost.checked_nodes > 4
     result = verify.verify_record(tree, _text(full.trace), kind="search", budget=4)
@@ -219,7 +218,7 @@ def test_within_budget_separate_from_validity(tree):
 
 
 def test_solved_outcome_requires_end(tree, body):
-    """有 GOAL 但没有 END：不算 solved。"""
+    """A GOAL without END does not count as solved."""
     goal_only = body + ["PLAN r0 r2 r6"]
     result = verify.verify_record(tree, _text(goal_only), kind="search")
     assert result.search_outcome != verify.OUTCOME_SOLVED
@@ -227,7 +226,7 @@ def test_solved_outcome_requires_end(tree, body):
 
 
 def test_example_world_all_modes_round_trip():
-    """四种模式的正确输出都应判为 solved。"""
+    """Correct output from all four modes should count as solved."""
     world = example_world()
     for mode in search.MODES:
         result = search.solve(world, mode)

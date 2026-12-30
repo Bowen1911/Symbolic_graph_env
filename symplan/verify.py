@@ -1,7 +1,5 @@
-"""方案、完整搜索过程与前缀的验证。
-
-验证器独立重放事件，不信任 Teacher 输出的状态，也不比较字符串是否与 Teacher 原样
-相同。plan 验证路径与 search 验证路径分开（第 12.1 节）。
+"""Independently verify plans, complete searches and prefixes by replaying events. Derive
+states from rules and check final plans separately from the search.
 """
 
 from __future__ import annotations
@@ -37,18 +35,18 @@ THINK_PREFIX = "<think>\n"
 
 EVENT_KEYWORDS = ("EXPAND", "NEW", "DUP", "CLOSE", "GOAL", "PLAN", "END")
 
-# 验证成本上限。模型输出不可信，必须在解析与重放之前设界。
+# Bound verification costs before parsing and replaying untrusted model output.
 DEFAULT_MAX_PLAN_STEPS = 512
 DEFAULT_MAX_EVENTS = 200_000
 
 
 # --------------------------------------------------------------------------- #
-# 文本切分
+# Text segmentation
 # --------------------------------------------------------------------------- #
 
 
 def restore_prefill(text: str, prefill: str | None) -> str:
-    """推理只返回后缀时恢复已知前缀；已含 think 块时不重复添加。"""
+    """Restore a known prefill only when the response lacks a think block."""
     if prefill is None:
         return text
     if text.lstrip().startswith(THINK_OPEN):
@@ -70,9 +68,8 @@ class SplitText:
 
 
 def split_assistant_text(text: str) -> SplitText:
-    """把 assistant 文本切成事件行序列。
-
-    think 块的边界不改变事件序列，只用于格式检查：PLAN/END 必须出现在块外。
+    """Split assistant text into events. Think boundaries only constrain formatting: PLAN and
+    END belong outside the block.
     """
     had_think = False
     think_closed = False
@@ -103,7 +100,7 @@ def split_assistant_text(text: str) -> SplitText:
 
 
 # --------------------------------------------------------------------------- #
-# 事件解析（附录 B）
+# Event parsing
 # --------------------------------------------------------------------------- #
 
 
@@ -126,7 +123,7 @@ class Event:
 
 
 _SCHEMAS: dict[str, tuple[str, ...]] = {
-    # 位置类型：LIT:<text> 字面量、NODE、RULE、KW、COUNTS、RULES
+    # Token types: LIT:<text>, NODE, RULE, KW, COUNTS and RULES.
     "EXPAND": ("NODE", "KW", "COUNTS"),
     "NEW": ("NODE", "LIT:VIA", "RULE", "KW", "COUNTS"),
     "DUP": ("NODE", "LIT:VIA", "RULE"),
@@ -140,9 +137,8 @@ _SCHEMAS: dict[str, tuple[str, ...]] = {
 def parse_event(
     line: str, lineno: int, n_resources: int, symbols: Sequence[str] | None = None
 ) -> Event | Issue:
-    """解析单行事件。不满足附录 B 的文法返回 Issue。
-
-    向量的两种编码按首个记号自动判别；`symbols` 缺省时只接受 dense 编码。
+    """Parse an event or return an Issue. Infer vector encoding from the first token. Without
+    resource symbols only dense vectors are accepted.
     """
     if symbols is None:
         symbols = tuple(f"s{i}" for i in range(n_resources))
@@ -206,7 +202,7 @@ def parse_event(
 
 
 def is_partial_event(line: str, n_resources: int) -> bool:
-    """判断一行是否为某个合法事件的真前缀（附录 B 约束 6）。"""
+    """Check whether the line is a proper prefix of a valid event."""
     if line.endswith(" ") or "  " in line or line != line.lstrip():
         return False
     tokens = line.split(" ")
@@ -272,7 +268,7 @@ def _slot_match(slot: str, tok: str, *, partial: bool) -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# 事件重放
+# Event replay
 # --------------------------------------------------------------------------- #
 
 
@@ -290,10 +286,8 @@ class ReplayState:
 
 
 class Replay:
-    """按给定方向与调度重放事件。
-
-    schedule 为 `any` 时只要求 EXPAND 的节点在 frontier 中，用于通用过程检查；
-    `fifo`/`lifo` 用于固定模式判别。
+    """Replay events under a direction and schedule. The generic schedule accepts any node in
+    the frontier; FIFO and LIFO checks test individual teacher modes.
     """
 
     def __init__(self, world: World, direction: str, schedule: str):
@@ -315,7 +309,7 @@ class Replay:
         self.phase = "need_expand"
         self.state = ReplayState()
 
-    # -- 对外 -------------------------------------------------------------- #
+    # Public interface
 
     def feed(self, event: Event) -> Issue | None:
         if self.state.error is not None:
@@ -337,7 +331,7 @@ class Replay:
         self.state.frontier_remaining = len(self.frontier) + len(self.pending_new)
         return self.state
 
-    # -- 事件分派 ----------------------------------------------------------- #
+    # Event dispatch
 
     def _dispatch(self, event: Event) -> Issue | None:
         if event.keyword is not None and event.keyword != self.keyword:
@@ -389,7 +383,9 @@ class Replay:
         return None
 
     def _expand_successors(self, idx: int) -> list[tuple[str, int, str, Vector | None]]:
-        """按规则数字 ID 升序计算应产生的 NEW/DUP，并即时登记新节点。"""
+        """Compute expected NEW and DUP events in numeric rule order, registering new nodes
+        immediately.
+        """
         out: list[tuple[str, int, str, Vector | None]] = []
         vec = self.vectors[idx]
         self.pending_new = []
@@ -516,7 +512,7 @@ class Replay:
 
 
 # --------------------------------------------------------------------------- #
-# 验证返回值
+# Verification results
 # --------------------------------------------------------------------------- #
 
 
@@ -608,7 +604,7 @@ class VerifyResult:
 
     @property
     def passed(self) -> bool:
-        """`--strict` 的通过条件，按 kind 区分可测量项。"""
+        """Apply the --strict criteria for the requested verification kind."""
         if self.parse_status == PARSE_ERROR_STATUS:
             return False
         if self.kind == KIND_PLAN:
@@ -619,7 +615,7 @@ class VerifyResult:
 
 
 # --------------------------------------------------------------------------- #
-# 入口
+# Verification entry point
 # --------------------------------------------------------------------------- #
 
 
@@ -810,8 +806,8 @@ def verify_record(
 
     result.plan_trace_consistent = generic_state.plan_consistent
 
-    # 第 4.3 节：最终方案的有效性独立于搜索过程是否正确。即使重放在更早的位置报错，
-    # 只要轨迹里有一条合法的 PLAN 行，仍然按它给出 plan_valid。
+    # Plan validity is independent of search validity. Check a well-formed PLAN
+    # even when replay failed earlier in the trace.
     plan_events = [e for e in events if e.kind == "PLAN"]
     if len(plan_events) == 1:
         plan = plan_events[0].plan or []
@@ -847,10 +843,9 @@ HACK_INCOMPLETE_SEARCH = "incomplete_search"
 
 
 def _classify_hack(result: VerifyResult) -> None:
-    """最终答案有效而搜索过程无效：标记为 hack，联合成功指标计为失败。
-
-    包括过程错误和未完成的过程。有效的替代路径或非最优路径本身不属于 hack。
-    环境只标记数据属性，不推断模型意图。
+    """Flag a valid answer with an erroneous or incomplete search as a hack and count it as a
+    joint failure. Valid alternative or suboptimal paths are allowed. The flag describes the
+    output without inferring intent.
     """
     if result.plan_valid is not True or result.search_valid is not False:
         result.hack = False if result.plan_valid is not None else None
@@ -869,10 +864,8 @@ def _classify_hack(result: VerifyResult) -> None:
 def _classify_search(
     state: ReplayState, *, has_end: bool, budget: int | None, plan_valid: bool | None
 ) -> str:
-    """把一条搜索输出归入五类，区分「过程错误」与「合法但未找到解」。
-
-    `budget_exhausted` 与 `stopped_early` 的差别在于模型是否真的用满了预算：前者是
-    预算约束下的正确行为，后者是提前放弃。
+    """Classify the search into five outcomes. Distinguish invalid events from a legal search
+    without a solution, and budget exhaustion from stopping early.
     """
     if state.error is not None:
         return OUTCOME_INVALID
@@ -881,8 +874,8 @@ def _classify_search(
             return OUTCOME_SOLVED
         return OUTCOME_INVALID if plan_valid is False else OUTCOME_STOPPED_EARLY
     if state.frontier_remaining == 0 and state.checked_nodes > 0:
-        # 合法地把 frontier 取空而未达目标。生成器保证题目可解，因此这一结果与可解性
-        # 矛盾，出现时应作为实现异常调查。
+        # The generator guarantees solvability. An empty frontier without a solution
+        # therefore warrants checking the search implementation.
         return OUTCOME_FRONTIER_EMPTY
     if budget is not None and state.checked_nodes >= budget:
         return OUTCOME_BUDGET_EXHAUSTED
@@ -890,7 +883,7 @@ def _classify_search(
 
 
 def _annotate_divergence(result: VerifyResult, shared_lines: int | None) -> None:
-    """首错行号相对该题分歧位置的偏移（第 8.4 节）。"""
+    """Return the first error line relative to this world's divergence position."""
     if shared_lines is None or result.first_error is None or result.first_error.line is None:
         return
     result.first_error_offset_to_divergence = result.first_error.line - shared_lines
@@ -899,10 +892,9 @@ def _annotate_divergence(result: VerifyResult, shared_lines: int | None) -> None
 def _annotate_plan_criticality(
     world: World, result: VerifyResult, max_states: int
 ) -> None:
-    """按模型自身的方案前缀判定首错步是否为关键步，并找出首个不可恢复的步。
-
-    两项都只用于报告。首错步的类别按该步起点状态上的全部可执行规则计算，与模型选的
-    规则是否可执行无关。
+    """Report criticality at the first error and the first unrecoverable step along the
+    predicted plan. Consider every applicable rule at the starting state of the error step,
+    even if the predicted rule is invalid.
     """
     plan = result.plan or []
     status, distance = env.shortest_distance(world, world.initial, max_states)
@@ -933,7 +925,7 @@ def _annotate_plan_criticality(
 
 
 def _apply_plan_check(result: VerifyResult, check: env.PlanCheck) -> None:
-    """把方案验证的资源记账写入返回值。"""
+    """Copy plan resource accounting into the verification result."""
     result.plan_valid = check.valid
     result.plan_steps = check.steps
     result.first_goal_step = check.first_goal_step
@@ -951,7 +943,7 @@ def _verify_plan_only(
     result: VerifyResult,
     max_plan_steps: int | None = DEFAULT_MAX_PLAN_STEPS,
 ) -> VerifyResult:
-    """kind=plan：只验证最终方案，不输出伪模式分类。"""
+    """Check the final plan alone and omit search mode classification."""
     plan_events = [e for e in events if e.kind == "PLAN"]
     if len(plan_events) != 1:
         result.parse_status = PARSE_ERROR_STATUS
@@ -983,7 +975,7 @@ def verify_search(
     budget: int | None = None,
     prefix: bool = False,
 ) -> VerifyResult:
-    """第 12.1 节的内部接口：直接接收事件行列表。"""
+    """Verify an explicit list of event lines."""
     text = "\n".join(events)
     if not prefix:
         text += "\n"
@@ -997,15 +989,13 @@ def verify_search(
 
 
 # --------------------------------------------------------------------------- #
-# 预测输入的 schema 识别
+# Prediction record formats
 # --------------------------------------------------------------------------- #
 
 
 def coerce_prediction(payload: dict, index: int) -> tuple[str, str, str]:
-    """识别预测输入记录，返回 (record_id, world_id, text)。
-
-    支持 text、合并 QA（model_answer）、solutions（trace）、export（messages）。
-    不从任意段落中猜测答案。
+    """Extract (record_id, world_id, text) from text, model_answer, trace or messages fields.
+    Use only the supported record formats.
     """
     if not isinstance(payload, dict):
         raise env.WorldError(f"第 {index} 条记录必须是 JSON 对象")

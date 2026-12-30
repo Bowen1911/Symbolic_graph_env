@@ -1,4 +1,4 @@
-"""环境语义与方案验证（第 12.3 节 1–3、17）。"""
+"""Environment semantics and plan verification."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def test_goal_not_met():
 
 
 def test_redundant_steps_allowed():
-    """不禁止合法但冗余步骤；长度更长不自动视为错误。"""
+    """Redundant executable steps may increase plan length without invalidating it."""
     world = cycle_world()
     assert env.verify_plan(world, ["r0", "r1", "r3"]).valid
     assert env.verify_plan(world, ["r0", "r1", "r2", "r0", "r1", "r3"]).valid
@@ -51,7 +51,7 @@ def test_empty_plan_only_when_initial_meets_goal():
         symbols=("A",), initial=(1,), goal=(1,), rules=(Rule("r0", (1,), (1,)),), world_id="w"
     )
     with pytest.raises(WorldError):
-        env.validate_world(trivial)  # 原地不变规则在入口报错
+        env.validate_world(trivial)  # Reject identity rules during validation.
 
 
 @pytest.mark.parametrize(
@@ -87,7 +87,7 @@ def test_regress_formula_and_total_bound():
     world = example_world()
     rule = world.rule("r1")
     assert env.regress((0, 0, 0, 0, 1), rule, world.total_units) == (0, 0, 1, 1, 0)
-    # 回归结果总需求超过 m 时跳过。
+    # Skip regressions whose total demand exceeds m.
     assert env.regress((1, 1, 0, 0, 1), rule, world.total_units) is None
 
 
@@ -141,7 +141,9 @@ def _random_worlds(n: int = 40):
 
 
 def test_forward_reachability_matches_backward_solvability():
-    """对小资源空间穷举，比较正向可达性与反向回归可解性，并执行恢复的方案。"""
+    """Compare forward reachability and backward solvability exhaustively on small states, then
+    execute the recovered plans.
+    """
     checked = 0
     for world in _random_worlds():
         reachable = _enumerate_forward(world)
@@ -160,10 +162,10 @@ def test_cycle_dedup_and_separate_visited():
     world = cycle_world()
     result = search.solve(world, "forward-bfs")
     assert result.solved
-    # A->B->C 三个状态加目标状态，循环不产生新节点。
+    # The cycle adds no nodes beyond A, B, C and the goal.
     assert result.cost.generated_nodes == 4
     assert any(line.startswith("DUP ") for line in result.trace)
-    # 两个方向的向量语义不同，关键字也不同。
+    # Each direction uses a distinct vector interpretation and keyword.
     backward = search.solve(world, "backward-bfs")
     assert all("NEED" in line for line in backward.trace if "STATE" in line or "NEED" in line)
     assert all("STATE" in line for line in result.trace if "STATE" in line or "NEED" in line)

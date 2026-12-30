@@ -1,4 +1,4 @@
-"""Q 模板、think/非 think 渲染与目标权重（第 12.3 节 11、12、15、16、24）。"""
+"""Question templates, thinking modes and target weights."""
 
 from __future__ import annotations
 
@@ -102,7 +102,7 @@ def test_prompt_variant_changes_target_hash():
         variants[record.prompt_variant] = record.target_hash
     assert set(variants) == {"search-forward", "search-both"}
     assert len(set(variants.values())) == 2
-    # 同一变体下重复导出稳定。
+    # Repeated exports of the same variant are stable.
     again = qa.render_qa(world, result, view="search", thinking="on", directions=("forward",))
     assert again.target_hash == variants["search-forward"]
 
@@ -126,7 +126,7 @@ def test_nonthink_and_think_share_the_same_plan():
     assert nonthink.split("</think>")[1] == think.split("</think>")[1]
     assert think.count("<think>") == 1 and think.count("</think>") == 1
     assert nonthink.count("<think>") == 1 and nonthink.count("</think>") == 1
-    # PLAN/END 不重复出现在 think 块内。
+    # PLAN and END appear only outside the think block.
     assert "PLAN" not in think.split("</think>")[0]
 
 

@@ -1,4 +1,4 @@
-"""步骤分类、修复代价与偏离后果（第 6.9 节，第 12.3 节 30–31、33）。"""
+"""Step classification, repair costs and consequences of deviations."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ def test_shortest_distance_counts_steps():
     assert env.shortest_distance(world, world.initial) == (env.REACHABLE, 2)
     assert env.shortest_distance(world, (0, 0, 1, 1, 0)) == (env.REACHABLE, 1)
     assert env.shortest_distance(world, (0, 0, 0, 0, 1)) == (env.REACHABLE, 0)
-    # 资源被消耗后目标不可达
+    # Consuming this resource makes the goal unreachable.
     assert env.shortest_distance(world, (1, 1, 0, 0, 0)) == (env.UNREACHABLE, None)
 
 
@@ -33,7 +33,7 @@ def test_goal_reachable_matches_distance():
 
 
 def test_cycle_world_step_kinds_and_waste():
-    """循环世界的最后一步：绕一圈回来要多走 3 步，属于浪费步。"""
+    """Taking another cycle at the final step wastes three moves."""
     world = cycle_world()
     outcome = env.plan_outcome(world, ["r0", "r1", "r3"])
     assert [s.kind for s in outcome.steps] == [
@@ -84,7 +84,9 @@ def _generated_worlds(n: int = 12):
 
 
 def test_classification_is_a_partition_and_consistent():
-    """四类加未判定构成划分；各类与可达性判定一致。"""
+    """The four classes and undetermined cases partition the steps consistently with
+    reachability.
+    """
     checked = 0
     for world in _generated_worlds():
         plan = world.meta["witness_plan"]
@@ -120,7 +122,7 @@ def test_classification_is_a_partition_and_consistent():
 
 
 def test_fatal_deviation_makes_any_continuation_invalid():
-    """必错偏离之后不存在任何有效续写。"""
+    """No valid continuation exists after an irreversible deviation."""
     found = 0
     for world in _generated_worlds():
         plan = world.meta["witness_plan"]
@@ -141,7 +143,7 @@ def test_fatal_deviation_makes_any_continuation_invalid():
                     rules=world.rules,
                     world_id="probe",
                 )
-                # 穷举该状态的全部可达空间仍然找不到方案
+                # Exhaustive search from this state still finds no plan.
                 assert not search.solve(probe, "forward-bfs").solved
                 assert not env.verify_plan(world, plan[:t] + [rule.id] + plan[t + 1 :]).valid
                 found += 1
@@ -154,7 +156,7 @@ def test_fatal_deviation_makes_any_continuation_invalid():
 
 
 def test_repairable_deviation_has_a_valid_continuation():
-    """可修复偏离之后存在有效续写，且其长度等于最短修复长度。"""
+    """A repairable deviation admits a continuation of exactly the shortest repair length."""
     found = 0
     for world in _generated_worlds():
         plan = world.meta["witness_plan"]
@@ -210,13 +212,13 @@ def test_suffix_valid_matches_independent_execution():
 
 def test_verify_reports_critical_step_and_unrecoverable_step():
     world = cycle_world()
-    # 在第 3 步改用 r2 并照抄原后缀：该步为浪费步，后缀失效。
+    # Substituting r2 at step 3 wastes a step and invalidates the original suffix.
     text = "PLAN r0 r1 r2\nEND\n"
     result = verify.verify_record(world, text, kind="plan", criticality=True)
     assert result.plan_valid is False
     assert result.first_error.code == env.GOAL_NOT_MET
     assert result.first_error_at_critical_step is False
-    assert result.first_unrecoverable_step is None  # 目标仍可达，只是没走完
+    assert result.first_unrecoverable_step is None  # The goal remains reachable from the unfinished plan.
 
     good = verify.verify_record(world, "PLAN r0 r1 r3\nEND\n", kind="plan", criticality=True)
     assert good.plan_valid is True
@@ -225,7 +227,7 @@ def test_verify_reports_critical_step_and_unrecoverable_step():
 
 def test_verify_reports_unrecoverable_step_on_fatal_prefix():
     world = example_world()
-    # r0 之后把 D 再消耗掉是不可能的，这里直接给一个使目标不可达的前缀。
+    # Use a prefix that makes the goal unreachable.
     broken = World(
         symbols=("A", "B", "G"),
         initial=(1, 1, 0),
@@ -242,8 +244,8 @@ def test_verify_reports_unrecoverable_step_on_fatal_prefix():
     result = verify.verify_record(broken, "PLAN r0 r1\nEND\n", kind="plan", criticality=True)
     assert result.plan_valid is False
     assert result.first_unrecoverable_step == 1
-    # 首错在第 2 步，该步起点已不可达，属于 doomed 而非关键步；
-    # 真正造成损失的是第 1 步，由 first_unrecoverable_step 指出。
+    # Step 2 starts from an already doomed state.
+    # first_unrecoverable_step identifies step 1 as the cause.
     assert result.first_error_at_critical_step is False
     outcome = env.plan_outcome(broken, ["r0"])
     assert outcome.steps[0].kind == env.KIND_CRITICAL
@@ -260,7 +262,7 @@ def test_verify_divergence_offset():
     )
     shared = record["shared_lines"]
     tampered = list(bfs.trace)
-    # 在分歧位置之后把一行的状态向量改错，构造语义错误而非解析错误
+    # Corrupt a vector after divergence while preserving valid syntax.
     nxt = next(i for i in range(shared, len(tampered)) if tampered[i].startswith("NEW "))
     head, _, vec = tampered[nxt].partition(" STATE ")
     tampered[nxt] = head + " STATE " + " ".join("9" for _ in vec.split(" "))
@@ -278,7 +280,7 @@ def test_verify_divergence_offset():
     assert with_offset.first_error_offset_to_divergence == (
         with_offset.first_error.line - shared
     )
-    # 没有给 shared_lines 时该字段为 null
+    # This field is null when shared_lines is absent.
     plain = verify.verify_search(world, tampered, modes=("forward-bfs", "forward-dfs"))
     assert plain.first_error_offset_to_divergence is None
 
@@ -287,7 +289,7 @@ def test_verify_reports_frontier_size_at_bad_expand():
     world = binary_tree_world(3)
     bfs = search.solve(world, "forward-bfs")
     trace = list(bfs.trace)
-    # 把第二次 EXPAND 换成一个不在 frontier 首位的节点
+    # Replace the second EXPAND with a node other than the head of the frontier.
     idx = [i for i, ln in enumerate(trace) if ln.startswith("EXPAND ")][1]
     trace[idx] = trace[idx].replace("EXPAND n1 ", "EXPAND n2 ")
     result = verify.verify_record(
@@ -311,11 +313,11 @@ def test_criticality_fields_absent_without_flag():
     assert result.first_error_offset_to_divergence is None
 
 
-# --- 方案的资源开销记账与验证成本上限 -------------------------------------- #
+# Plan resource accounting and verification limits
 
 
 def _waste_world() -> World:
-    """A->B->C->A 构成循环，C->G 到目标；最短方案 3 步。"""
+    """A -> B -> C -> A is a cycle. C -> G completes the shortest three-step plan."""
     world = World(
         symbols=("A", "B", "C", "G"),
         initial=(1, 0, 0, 0),
@@ -353,7 +355,7 @@ def test_plan_check_reports_resource_accounting():
 
 
 def test_plan_check_reports_first_goal_step_before_end():
-    """方案在中途达标后继续走，first_goal_step 指出首次达标的位置。"""
+    """first_goal_step records the first goal visit even if execution continues."""
     world = World(
         symbols=("A", "B", "C", "G"),
         initial=(1, 0, 0, 0),
@@ -401,7 +403,7 @@ def test_plan_too_long_is_rejected_without_execution():
     result = verify.verify_record(world, text, kind="plan", max_plan_steps=512)
     assert result.plan_valid is False
     assert result.first_error.code == env.PLAN_TOO_LONG
-    assert result.plan_steps == 0  # 未执行任何步骤
+    assert result.plan_steps == 0  # No steps were executed.
     assert not result.passed
 
 

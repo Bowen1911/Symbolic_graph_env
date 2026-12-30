@@ -1,4 +1,4 @@
-"""向量的两种编码、轨迹行数上限、hack 标记（第 4.4、8.2、8.4 节，附录 B）。"""
+"""Vector formats, trace length limits and hack classification."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from symplan.env import Rule, World
 from tests.fixtures import binary_tree_world, example_world
 
 
-# --- 向量编码 --------------------------------------------------------------- #
+# Vector encoding
 
 
 @pytest.mark.parametrize("fmt", env.VECTOR_FORMATS)
@@ -113,7 +113,7 @@ def test_sparse_is_shorter_in_characters():
     assert sum(len(x) for x in sparse.trace) < sum(len(x) for x in dense.trace)
 
 
-# --- 轨迹行数上限 ----------------------------------------------------------- #
+# Trace length limits
 
 
 def test_trace_line_cap_stops_the_search():
@@ -122,7 +122,7 @@ def test_trace_line_cap_stops_the_search():
     assert result.status == search.STATUS_TRACE_LIMIT
     assert result.plan is None
     assert len(result.trace) <= 12
-    # 截断处的事件前缀仍然合法
+    # The truncated event prefix remains valid.
     check = verify.verify_record(world, "\n".join(result.trace) + "\n", kind="prefix")
     assert check.first_error is None
 
@@ -146,11 +146,11 @@ def test_trace_limit_is_reported_in_limits():
     assert search.SolveResult.from_dict(payload).limits.max_trace_lines == 8
 
 
-# --- hack 标记 -------------------------------------------------------------- #
+# Hack classification
 
 
 def _two_route_world() -> World:
-    """r0;r1 与 r2;r3 都是有效方案。"""
+    """Both r0;r1 and r2;r3 are valid plans."""
     world = World(
         symbols=("A", "B", "C", "G"),
         initial=(2, 0, 0, 0),

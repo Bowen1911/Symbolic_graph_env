@@ -1,4 +1,4 @@
-"""共享测试夹具：第 2.3 节实例与两个预算计数案例。"""
+"""Shared planning example and expansion-budget fixtures."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from symplan.env import Rule, World
 
 
 def example_world() -> World:
-    """第 2.3 节实例。"""
+    """Small resource planning example."""
     return World(
         symbols=("A", "B", "C", "D", "G"),
         initial=(1, 1, 1, 0, 0),
@@ -52,7 +52,7 @@ BACKWARD_TRACE = [
 
 
 def deadend_world(chain: int = 100) -> World:
-    """第 7 节案例一：长死路加直接目标，BFS=3、DFS=chain+2。"""
+    """Long dead end with a direct goal: BFS takes 3 expansions and DFS takes chain + 2."""
     symbols = ["S", "G"] + [f"X{i}" for i in range(chain)]
     index = {s: i for i, s in enumerate(symbols)}
 
@@ -80,7 +80,9 @@ def deadend_world(chain: int = 100) -> World:
 
 
 def binary_tree_world(depth: int = 5) -> World:
-    """第 7 节案例二：完整二叉树，首条深入路径末端为唯一目标，DFS=depth+1、BFS=2^depth。"""
+    """Complete binary tree with a goal at the first deep leaf: DFS takes depth + 1 expansions
+    and BFS takes 2**depth.
+    """
     symbols = [f"N{d}_{k}" for d in range(depth + 1) for k in range(2**d)]
     index = {s: i for i, s in enumerate(symbols)}
 
@@ -115,7 +117,7 @@ def binary_tree_world(depth: int = 5) -> World:
 
 
 def cycle_world() -> World:
-    """含循环的小世界：A->B->C->A，另有一条到目标的支路。"""
+    """Small cycle A -> B -> C -> A with a separate path to the goal."""
     symbols = ("A", "B", "C", "G")
     return World(
         symbols=symbols,
